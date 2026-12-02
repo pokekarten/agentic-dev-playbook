@@ -17,16 +17,19 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Install and smoke-test Rust
         shell: bash
         run: |
           set -euo pipefail
-          rustup toolchain install stable --profile minimal
-          rustc +stable --version --verbose
-          cargo +stable --version
+          toolchain=1.99.1-x86_64-unknown-linux-gnu
+          rustup toolchain install "$toolchain" --profile minimal
+          rustc "+$toolchain" --version --verbose
+          cargo "+$toolchain" --version
 
-          sysroot="$(rustc +stable --print sysroot)"
+          sysroot="$(rustc "+$toolchain" --print sysroot)"
           test -x "$sysroot/bin/rustc"
           test -x "$sysroot/bin/cargo"
 
@@ -35,7 +38,7 @@ jobs:
           mkdir -p "$dest"
           cp -a "$sysroot/." "$dest/"
 
-          # Test the copied binaries, not rustup's dispatch wrappers.
+          # Test the copied tools, not rustup's dispatch wrappers.
           "$dest/bin/rustc" --version
           "$dest/bin/cargo" --version
           cat > /tmp/portable-rust-smoke.rs <<'RS'
@@ -45,6 +48,24 @@ jobs:
           RS
           "$dest/bin/rustc" /tmp/portable-rust-smoke.rs -o /tmp/portable-rust-smoke
           test "$(/tmp/portable-rust-smoke)" = "portable-rust-ok"
+
+          # Build without a rustup shim, a registry, or cached dependencies.
+          smoke=$(mktemp -d)
+          mkdir -p "$smoke/src" "$smoke/cargo-home"
+          cp /tmp/portable-rust-smoke.rs "$smoke/src/main.rs"
+          cat > "$smoke/Cargo.toml" <<'TOML'
+          [package]
+          name = "portable-rust-smoke"
+          version = "0.1.0"
+          edition = "2021"
+          TOML
+          (
+            cd "$smoke"
+            CARGO_HOME="$smoke/cargo-home" CARGO_TARGET_DIR="$smoke/target" \
+              RUSTC="$dest/bin/rustc" RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER= \
+              "$dest/bin/cargo" build --offline --quiet
+            test "$("$smoke/target/debug/portable-rust-smoke")" = "portable-rust-ok"
+          )
 
           version="$("$dest/bin/rustc" --version | awk '{print $2}')"
           archive="/tmp/portable-rust-${version}-linux-x86_64.tar.gz"
