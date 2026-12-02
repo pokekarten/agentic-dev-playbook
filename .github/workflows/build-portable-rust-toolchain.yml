@@ -75,7 +75,8 @@ jobs:
           {
             "$dest/bin/rustc" --version --verbose
             "$dest/bin/cargo" --version
-            ldd --version | head -1
+            # Read all output so ldd never writes to a closed pipe.
+            ldd --version | sed -n '1p'
             uname -m
           } > /tmp/portable-rust-versions.txt
           du -h "$archive"
