@@ -1,0 +1,31 @@
+name: Public German insurance statutes source pack
+on:
+  push:
+    branches: [research/public-vvg-source-pack-20261205]
+    paths: [.github/workflows/public-vvg-source-pack.yml]
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch public statute snapshots
+        run: |
+          set -euo pipefail
+          mkdir source
+          cd source
+          for law in vvg_2008 vvg-infov vag_2016; do
+            curl -fsSL --retry 2 --max-time 60 "https://www.gesetze-im-internet.de/$law/xml.zip" -o "$law.zip"
+            unzip -t "$law.zip"
+          done
+          date -u +%FT%TZ > retrieved_utc.txt
+          printf '%s\n' 'https://www.gesetze-im-internet.de/vvg_2008/xml.zip' 'https://www.gesetze-im-internet.de/vvg-infov/xml.zip' 'https://www.gesetze-im-internet.de/vag_2016/xml.zip' > sources.txt
+          sha256sum *.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: german-insurance-statutes
+          path: source/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
