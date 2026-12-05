@@ -1,0 +1,28 @@
+name: Public pinned llama.cpp CPU runtime transport
+on:
+  push:
+    branches:
+      - 'research/public-llama-cpu-b12208-20261205-v1'
+    paths:
+      - '.github/workflows/llama-cpu-b12208-20261205.yml'
+permissions:
+  contents: read
+jobs:
+  transport:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch and verify upstream release
+        run: |
+          set -euo pipefail
+          mkdir -p transport
+          curl --fail --location --retry 3 --max-time 240 'https://github.com/ggml-org/llama.cpp/releases/download/b12208/llama-b12208-bin-ubuntu-x64.tar.gz' -o transport/llama-b12208-bin-ubuntu-x64.tar.gz
+          echo '11238a0a937efcd922a524ed14e5bf48f4ddd1d7aefc5035cac491322342eccd  transport/llama-b12208-bin-ubuntu-x64.tar.gz' | sha256sum -c -
+          printf '%s\n' 'https://github.com/ggml-org/llama.cpp/attestations/65072510' 'b12208' > transport/origin.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llama-b12208-cpu-runtime
+          path: transport/
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
