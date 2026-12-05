@@ -1,0 +1,80 @@
+name: Public multilingual E5 insurance comparator transport
+on:
+  push:
+    branches: [research/public-e5-insurance-comparator-20261205]
+    paths: [.github/workflows/public-e5-insurance-comparator.yml]
+permissions:
+  contents: read
+jobs:
+  public-download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      HF_REPO: intfloat/multilingual-e5-small
+      HF_REV: fd1525a9fd15316a2d503bf26ab031a61d056e98
+      WEIGHT_SHA256: 1a55775f53449dac10a2bcbc312469fac40b96d53198c407081a831f81c98477
+    steps:
+      - name: Fetch pinned public MIT model
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pack/meta pack/parts
+          for f in README.md config.json tokenizer.json tokenizer_config.json special_tokens_map.json sentencepiece.bpe.model; do
+            curl --fail --location --retry 2 --connect-timeout 15 --max-time 120 --output "pack/meta/$f" "https://huggingface.co/$HF_REPO/resolve/$HF_REV/$f"
+          done
+          grep -q '^license: mit' pack/meta/README.md
+          curl --fail --location --retry 2 --max-time 240 --output pack/model.safetensors "https://huggingface.co/$HF_REPO/resolve/$HF_REV/model.safetensors"
+          echo "$WEIGHT_SHA256  pack/model.safetensors" | sha256sum -c
+          split -b 100M -d -a 2 pack/model.safetensors pack/parts/model.part-
+          test "$(find pack/parts -type f | wc -l)" -eq 5
+          printf '%s\n' "$HF_REPO" "$HF_REV" > pack/meta/source.txt
+          printf '%s  model.safetensors\n' "$WEIGHT_SHA256" > pack/meta/weights.sha256
+          (cd pack/parts; sha256sum model.part-*) > pack/meta/parts.sha256
+          (cd pack/meta; sha256sum README.md config.json tokenizer.json tokenizer_config.json special_tokens_map.json sentencepiece.bpe.model source.txt weights.sha256 parts.sha256) > pack/meta/metadata.sha256
+          for n in 00 01 02 03 04; do
+            mkdir -p "part-$n"
+            cp pack/parts/model.part-"$n" "part-$n/"
+            cp pack/meta/{README.md,source.txt,parts.sha256} "part-$n/"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e5-insurance-metadata
+          path: pack/meta/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e5-insurance-part-00
+          path: part-00/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e5-insurance-part-01
+          path: part-01/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e5-insurance-part-02
+          path: part-02/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e5-insurance-part-03
+          path: part-03/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e5-insurance-part-04
+          path: part-04/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
