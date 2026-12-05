@@ -1,0 +1,138 @@
+name: Public Qwen3 offline model transport
+on:
+  push:
+    branches: [research/public-qwen3-offline-pack-20261205]
+    paths: [.github/workflows/public-qwen3-offline-pack.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-model-pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      HF_REPO: Qwen/Qwen3-0.6B
+      HF_REVISION: c1899de289a04d12100db370d81485cdf75e47ca
+      WEIGHT_SHA256: f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b
+    steps:
+      - name: Fetch public Apache-2.0 snapshot and verify upstream weight identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pack/meta pack/parts
+          for f in LICENSE README.md config.json generation_config.json merges.txt tokenizer.json tokenizer_config.json vocab.json; do
+            curl --fail --location --retry 4 --connect-timeout 20 --output "pack/meta/$f" "https://huggingface.co/$HF_REPO/resolve/$HF_REVISION/$f"
+          done
+          curl --fail --location --retry 4 --connect-timeout 20 --output pack/model.safetensors "https://huggingface.co/$HF_REPO/resolve/$HF_REVISION/model.safetensors"
+          echo "$WEIGHT_SHA256  pack/model.safetensors" | sha256sum -c
+          grep -q 'Apache License' pack/meta/LICENSE
+          split -b 128M -d -a 2 pack/model.safetensors pack/parts/model.part-
+          test "$(find pack/parts -type f | wc -l)" -eq 12
+          (cd pack/parts; sha256sum model.part-*) > pack/meta/parts.sha256
+          (cd pack/meta; sha256sum LICENSE README.md config.json generation_config.json merges.txt tokenizer.json tokenizer_config.json vocab.json) > pack/meta/metadata.sha256
+          printf '%s  model.safetensors\n' "$WEIGHT_SHA256" > pack/meta/weights.sha256
+          printf '%s\n' "$HF_REPO" "$HF_REVISION" > pack/meta/source.txt
+      - name: Upload public metadata and checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen3-06b-metadata
+          path: pack/meta/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload public model part 00
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen3-06b-part-00
+          path: pack/parts/model.part-00
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload public model part 01
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen3-06b-part-01
+          path: pack/parts/model.part-01
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload public model part 02
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen3-06b-part-02
+          path: pack/parts/model.part-02
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload public model part 03
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen3-06b-part-03
+          path: pack/parts/model.part-03
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload public model part 04
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen3-06b-part-04
+          path: pack/parts/model.part-04
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload public model part 05
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen3-06b-part-05
+          path: pack/parts/model.part-05
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload public model part 06
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen3-06b-part-06
+          path: pack/parts/model.part-06
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload public model part 07
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen3-06b-part-07
+          path: pack/parts/model.part-07
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload public model part 08
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen3-06b-part-08
+          path: pack/parts/model.part-08
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload public model part 09
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen3-06b-part-09
+          path: pack/parts/model.part-09
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload public model part 10
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen3-06b-part-10
+          path: pack/parts/model.part-10
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Upload public model part 11
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen3-06b-part-11
+          path: pack/parts/model.part-11
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
