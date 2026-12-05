@@ -1,0 +1,36 @@
+name: Public archived German insurance statute transport
+on:
+  push:
+    branches: [research/public-vvg-source-pack-20261205]
+    paths: [.github/workflows/public-vvg-archive-pack.yml]
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch pinned public XML snapshots and verify Git blobs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir source
+          cd source
+          REV=3982ae477524f3c75ed353a460d99a518dd5a62a
+          for pair in vvg_2008:2f00cb99c45749a3b0a0dc6d7bd3afe5159ac540 vvg-infov:b017f6c7c69a4671bb906c7f6e5217b5e6125f01 vag_2016:ea318161b75e8d2f6130fcfa6fa4eb73c2375a15; do
+            law="${pair%:*}"; digest="${pair#*:}"
+            curl -fsSL --retry 2 --max-time 60 "https://raw.githubusercontent.com/jandinter/gesetze-im-internet/$REV/gesetze/$law/$law.xml" -o "$law.xml"
+            test "$(git hash-object "$law.xml")" = "$digest"
+            zip -q "$law.zip" "$law.xml"
+            rm "$law.xml"
+          done
+          printf '%s\n' "https://github.com/jandinter/gesetze-im-internet/tree/$REV/gesetze" > sources.txt
+          date -u +%FT%TZ > retrieved_utc.txt
+          sha256sum *.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: german-insurance-statutes-archive
+          path: source/
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
