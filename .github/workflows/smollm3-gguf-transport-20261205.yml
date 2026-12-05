@@ -1,0 +1,140 @@
+name: Public SmolLM3 GGUF transport
+on:
+  push:
+    branches:
+      - 'research/public-smollm3-gguf-transport-20261205-v1'
+    paths:
+      - '.github/workflows/smollm3-gguf-transport-20261205.yml'
+permissions:
+  contents: read
+jobs:
+  transport:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Fetch and verify public model
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p transport/metadata
+          url='https://huggingface.co/ggml-org/SmolLM3-3B-GGUF/resolve/4965cb60b150737b68a0408c36aeefb65078f894'
+          curl --fail --location --retry 3 --connect-timeout 20 --max-time 600 "$url/SmolLM3-Q4_K_M.gguf" -o transport/model.gguf
+          echo '8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e  transport/model.gguf' | sha256sum -c -
+          test "$(stat -c %s transport/model.gguf)" = 1915305312
+          curl --fail --location --retry 3 "$url/README.md" -o transport/metadata/README.md
+          printf '%s\n' 'ggml-org/SmolLM3-3B-GGUF' '4965cb60b150737b68a0408c36aeefb65078f894' '8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e' '1915305312' 'Apache-2.0' > transport/metadata/origin.txt
+          split -b 128M -d -a 2 transport/model.gguf transport/part-
+          (cd transport && sha256sum part-* > metadata/SHA256SUMS)
+          test "$(find transport -maxdepth 1 -name 'part-*' | wc -l)" = 15
+          rm transport/model.gguf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-metadata
+          path: transport/metadata/
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-00
+          path: transport/part-00
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-01
+          path: transport/part-01
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-02
+          path: transport/part-02
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-03
+          path: transport/part-03
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-04
+          path: transport/part-04
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-05
+          path: transport/part-05
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-06
+          path: transport/part-06
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-07
+          path: transport/part-07
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-08
+          path: transport/part-08
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-09
+          path: transport/part-09
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-10
+          path: transport/part-10
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-11
+          path: transport/part-11
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-12
+          path: transport/part-12
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-13
+          path: transport/part-13
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smollm3-q4-part-14
+          path: transport/part-14
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
