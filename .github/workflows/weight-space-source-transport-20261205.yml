@@ -1,0 +1,29 @@
+name: Weight space public source transport
+on:
+  push:
+    branches: [research/weight-space-source-transport-20261205]
+    paths: [.github/workflows/weight-space-source-transport-20261205.yml]
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch pinned public source archives without executing code
+        run: |
+          set -euo pipefail
+          mkdir source
+          curl --fail --location --retry 3 --max-time 120 --max-filesize 104857600 'https://codeload.github.com/siddharth-ghatti/weight-space-programming-poc/zip/ee472e6d5533b7d45def9dbc5c7f5a0c346caf52' -o 'source/weight-space-programming-poc-ee472e6d5533b7d45def9dbc5c7f5a0c346caf52.zip'
+          curl --fail --location --retry 3 --max-time 120 --max-filesize 104857600 'https://codeload.github.com/google-deepmind/tracr/zip/9ce2b8c82b6ba10e62e86cf6f390e7536d4fd2cd' -o 'source/tracr-9ce2b8c82b6ba10e62e86cf6f390e7536d4fd2cd.zip'
+          curl --fail --location --retry 3 --max-time 120 --max-filesize 104857600 'https://codeload.github.com/arcee-ai/mergekit/zip/a51c471ca530fe8c70f747ecb5af53884aa5ca7f' -o 'source/mergekit-a51c471ca530fe8c70f747ecb5af53884aa5ca7f.zip'
+          curl --fail --location --retry 3 --max-time 120 --max-filesize 104857600 'https://codeload.github.com/princeton-nlp/MeZO/zip/552cb1b710767f9a6e1dc8f9645d7640376f9941' -o 'source/MeZO-552cb1b710767f9a6e1dc8f9645d7640376f9941.zip'
+          curl --fail --location --retry 3 --max-time 120 --max-filesize 104857600 'https://codeload.github.com/jianghoucheng/alphaedit/zip/b84624f44dfe8fc6cd9e41df916c44124a0c46dc' -o 'source/alphaedit-b84624f44dfe8fc6cd9e41df916c44124a0c46dc.zip'
+          cd source
+          sha256sum *.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: weight-space-source-pinned
+          path: source/
+          retention-days: 1
+          if-no-files-found: error
