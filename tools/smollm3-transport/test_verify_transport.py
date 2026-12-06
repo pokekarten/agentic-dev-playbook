@@ -1,10 +1,13 @@
+from contextlib import redirect_stdout, redirect_stderr
 import hashlib
+from io import StringIO
+import json
 from pathlib import Path
 import tempfile
 import unittest
 import zipfile
 
-from verify_transport import Pin, read_metadata, reconstruct
+from verify_transport import Pin, main, read_metadata, reconstruct, verify_existing
 
 
 def sha(b):
@@ -80,3 +83,31 @@ class TransportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "part-02.*size"):
             self.verify()
         self.assertFalse(self.out.exists())
+
+    def test_existing_cache_verifies_without_any_archives(self):
+        for file in self.root.glob("*.zip"):
+            file.unlink()
+        self.out.write_bytes(self.raw)
+        stamp = self.out.stat().st_mtime_ns
+        out = StringIO()
+        with redirect_stdout(out):
+            main(["--check-gguf", str(self.out)], pin=self.pin)
+        self.assertEqual(json.loads(out.getvalue()), {
+            "bytes": len(self.raw), "sha256": self.pin.sha256, "mode": "existing-gguf"})
+        self.assertEqual(self.out.stat().st_mtime_ns, stamp)
+        self.assertEqual(self.out.read_bytes(), self.raw)
+
+    def test_missing_truncated_and_same_size_wrong_cache_rejected(self):
+        with self.assertRaises(FileNotFoundError):
+            verify_existing(self.out, self.pin)
+        for payload, reason in ((self.raw[:-1], "size"), (self.raw[:-1]+b"0", "payload")):
+            with self.subTest(reason=reason):
+                self.out.write_bytes(payload)
+                with self.assertRaisesRegex(ValueError, reason):
+                    verify_existing(self.out, self.pin)
+                self.assertEqual(self.out.read_bytes(), payload)
+
+    def test_cache_cli_does_not_accept_reconstruction_arguments(self):
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as result:
+            main(["--check-gguf", str(self.out), str(self.root), str(self.out)], pin=self.pin)
+        self.assertEqual(result.exception.code, 2)

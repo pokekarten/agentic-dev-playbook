@@ -90,12 +90,42 @@ def reconstruct(directory, destination, pin=PIN):
     return {"bytes": so_far, "sha256": full.hexdigest(), "parts": len(expected)}
 
 
-def main():
+def verify_existing(path, pin=PIN):
+    """Check a cached unarchived model against the publisher pin, read-only."""
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"cached GGUF file not found: {path}")
+    with path.open("rb") as stream:
+        if os.fstat(stream.fileno()).st_size != pin.byte_count:
+            raise ValueError("cached GGUF size differs from pinned public origin")
+        digest = hashlib.sha256()
+        seen = 0
+        while block := stream.read(1024 * 1024):
+            seen += len(block)
+            if seen > pin.byte_count:
+                raise ValueError("cached GGUF size changed during verification")
+            digest.update(block)
+    if seen != pin.byte_count or digest.hexdigest() != pin.sha256:
+        raise ValueError("cached GGUF payload differs from pinned public origin")
+    return {"bytes": seen, "sha256": digest.hexdigest(), "mode": "existing-gguf"}
+
+
+def main(argv=None, *, pin=PIN):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("artifact_directory", type=Path)
-    parser.add_argument("output_gguf", type=Path)
-    args = parser.parse_args()
-    print(json.dumps(reconstruct(args.artifact_directory, args.output_gguf), sort_keys=True))
+    parser.add_argument("artifact_directory", type=Path, nargs="?")
+    parser.add_argument("output_gguf", type=Path, nargs="?")
+    parser.add_argument("--check-gguf", type=Path,
+                        help="verify an existing local file without part ZIPs or a write")
+    args = parser.parse_args(argv)
+    if args.check_gguf is not None:
+        if args.artifact_directory is not None:
+            parser.error("--check-gguf cannot be used with reconstruction paths")
+        result = verify_existing(args.check_gguf, pin)
+    else:
+        if args.artifact_directory is None or args.output_gguf is None:
+            parser.error("two reconstruction paths or --check-gguf are required")
+        result = reconstruct(args.artifact_directory, args.output_gguf, pin)
+    print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":
