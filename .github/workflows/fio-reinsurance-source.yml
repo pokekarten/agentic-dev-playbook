@@ -1,0 +1,38 @@
+name: FIO reinsurance source transport
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/fio-reinsurance-source.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Fetch official FIO report
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          export SOURCE_URL='https://home.treasury.gov/system/files/311/FIO%20-Reinsurance%20Report.pdf'
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 30000000 --proto '=https' --proto-redir '=https' "$SOURCE_URL" -o output/fio-reinsurance-report.pdf
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib
+          p=pathlib.Path('output/fio-reinsurance-report.pdf')
+          b=p.read_bytes()
+          assert b.startswith(b'%PDF-') and b'%%EOF' in b[-2048:]
+          assert 10000<len(b)<=30000000
+          m={'source_id':'fio-global-reinsurance-report','url':os.environ['SOURCE_URL'],'file':p.name,'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest(),'classification':'SOURCE_ONLY','rights':'US federal authored report; verify exact edition, third-party excerpts and territorial rights separately. Historic report, not current market data.'}
+          pathlib.Path('output/manifest.json').write_text(json.dumps(m,indent=2)+'\n')
+          print(m)
+          PY
+      - name: Upload source only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fio-reinsurance-source
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
