@@ -1,0 +1,46 @@
+name: World Bank insurance books source transport
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/worldbank-insurance-books.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch two public original publications
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 50000000 --proto '=https' --proto-redir '=https' 'https://documents1.worldbank.org/curated/en/606461468147541359/pdf/709110PUB0EPI0067869B09780821395790.pdf' -o output/pollner-2012.pdf
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 50000000 --proto '=https' --proto-redir '=https' 'https://documents1.worldbank.org/curated/en/391871491551425586/txt/114095-PUB-PUBLIC-PUBDATE-4-6-17.txt' -o output/index-insurance-2017.txt
+          python3 - <<'PY'
+          import hashlib,json,pathlib
+          p=pathlib.Path('output')
+          docs=[('wb-pollner-cat-risk-2012','pollner-2012.pdf','https://documents1.worldbank.org/curated/en/606461468147541359/pdf/709110PUB0EPI0067869B09780821395790.pdf','CC BY 3.0 Unported'),('wb-index-insurance-practitioner-2017','index-insurance-2017.txt','https://documents1.worldbank.org/curated/en/391871491551425586/txt/114095-PUB-PUBLIC-PUBDATE-4-6-17.txt','CC BY 3.0 IGO')]
+          out=[]
+          for sid,name,url,license in docs:
+              b=(p/name).read_bytes()
+              assert 10000<len(b)<=50000000
+              if name.endswith('.pdf'):
+                  assert b.startswith(b'%PDF-') and b'%%EOF' in b[-2048:]
+              else:
+                  s=b.decode('utf-8-sig')
+                  assert 'Risk Modeling for' in s and 'Creative Commons Attribution 3.0 IGO' in s
+                  assert not s.lstrip().lower().startswith('<html')
+              out.append(dict(source_id=sid,file=name,url=url,bytes=len(b),sha256=hashlib.sha256(b).hexdigest(),license_claim=license,classification='SOURCE_ONLY',training_eligible=False))
+          (p/'manifest.json').write_text(json.dumps(out,indent=2)+'\n')
+          print(json.dumps(out,indent=2))
+          PY
+      - name: Upload source only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: worldbank-insurance-books
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
