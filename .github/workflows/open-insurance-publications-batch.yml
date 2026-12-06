@@ -1,0 +1,56 @@
+name: Open insurance publications batch
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/open-insurance-publications-batch.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Fetch public PDFs and record individual outcomes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          python3 - <<'PY'
+          import hashlib,json,pathlib,subprocess
+          sources={
+            'uw-open-wuthrich-eth':['https://www.research-collection.ethz.ch/server/api/core/bitstreams/babe24bc-542b-4c09-b7a3-2cea726f77c7/content','https://library.oapen.org/bitstream/handle/20.500.12657/60157/1/978-3-031-12409-9.pdf','https://link.springer.com/content/pdf/10.1007/978-3-031-12409-9.pdf'],
+            'uw-open-parametric-framework':['https://www.research-collection.ethz.ch/server/api/core/bitstreams/f2d7135d-3794-4bc9-b1e7-d5990fc0d4ba/content','https://link.springer.com/content/pdf/10.1007/s10669-023-09934-x.pdf'],
+            'uw-science-climada-sensitivity':['https://gmd.copernicus.org/articles/15/7177/2022/gmd-15-7177-2022.pdf'],
+            'uw-science-japan-volcano':['https://nhess.copernicus.org/articles/21/99/2021/nhess-21-99-2021.pdf'],
+            'rach-schmeiser-risk-management-2026':['https://link.springer.com/content/pdf/10.1007/s11573-026-01273-y.pdf'],
+            'uw-science-risk-budget':['https://centaur.reading.ac.uk/125450/1/IME_2025-main.pdf'],
+            'uw-science-mack-bootstrap':['https://eldorado.tu-dortmund.de/server/api/core/bitstreams/8a1b1cd9-a310-4c18-9c35-0968dbf8c445/content']
+          }
+          manifest=[]
+          for key,urls in sources.items():
+              entry={'source_id':key,'status':'unavailable','attempts':[],'classification':'SOURCE_ONLY'}
+              p=pathlib.Path('output')/(key+'.pdf')
+              for url in urls:
+                  proc=subprocess.run(['curl','--fail','--location','--max-time','60','--max-filesize','50000000','--proto','=https','--proto-redir','=https',url,'-o',str(p)],capture_output=True)
+                  entry['attempts'].append({'url':url,'exit':proc.returncode})
+                  if proc.returncode==0 and p.exists():
+                      b=p.read_bytes()
+                      if b.startswith(b'%PDF-') and b'%%EOF' in b[-2048:] and 10000<len(b)<=50000000:
+                          entry.update(status='downloaded',url=url,file=p.name,bytes=len(b),sha256=hashlib.sha256(b).hexdigest())
+                          break
+                  p.unlink(missing_ok=True)
+              manifest.append(entry)
+          pathlib.Path('output/manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+          for e in manifest: print(e['source_id'],e['status'],e.get('bytes',0))
+          assert any(e['status']=='downloaded' for e in manifest)
+          PY
+      - name: Upload source-only batch
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: open-insurance-publications-batch
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
