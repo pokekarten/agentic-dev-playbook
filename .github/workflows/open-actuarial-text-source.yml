@@ -1,0 +1,58 @@
+name: Open actuarial text source transport
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/open-actuarial-text-source.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Fetch public source without executing it
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          git init upstream
+          git -C upstream remote add origin https://github.com/OpenActTexts/LDAVer2.git
+          revision=$(git ls-remote https://github.com/OpenActTexts/LDAVer2.git refs/heads/main | cut -f1)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          git -C upstream config core.sparseCheckout true
+          printf '/LICENSE\n/README.md\n/index.Rmd\n/Chapters/\n' > upstream/.git/info/sparse-checkout
+          git -C upstream fetch --depth=1 --filter=blob:none origin "$revision"
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = "$revision"
+          export SOURCE_REVISION="$revision"
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, shutil
+          src=pathlib.Path('upstream')
+          out=pathlib.Path('output')
+          chosen=[src/'LICENSE',src/'README.md',src/'index.Rmd']
+          # Source text only, not PDFs, images, datasets, exercises as separate assets or executed code.
+          chosen += sorted(p for p in (src/'Chapters').rglob('*.Rmd') if p.is_file() and not p.is_symlink())
+          assert len(chosen)>3
+          records=[]
+          for p in chosen:
+              assert p.is_file() and not p.is_symlink()
+              rel=p.relative_to(src)
+              b=p.read_bytes()
+              assert len(b)<=5_000_000
+              b.decode('utf-8-sig')
+              target=out/'source'/rel
+              target.parent.mkdir(parents=True,exist_ok=True)
+              target.write_bytes(b)
+              records.append(dict(path=str(rel),sha256=hashlib.sha256(b).hexdigest(),bytes=len(b)))
+          (out/'manifest.json').write_text(json.dumps(dict(repository='https://github.com/OpenActTexts/LDAVer2',revision=os.environ['SOURCE_REVISION'],status='SOURCE_ONLY; book CC BY 4.0, third-party material excluded from any later training; raw source not approved',files=records),indent=2)+'\n')
+          print('Acquired',len(records),'files;',sum(r['bytes'] for r in records),'bytes')
+          PY
+      - name: Upload source-only artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: open-actuarial-text-source
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
