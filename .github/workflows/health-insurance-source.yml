@@ -1,0 +1,38 @@
+name: CMS health insurance source transport
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/health-insurance-source.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Download official public course PDF
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          export SOURCE_URL='https://www.cms.gov/marketplace/technical-assistance-resources/training-materials/health-coverage-basics-training.pdf'
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 30000000 --proto '=https' --proto-redir '=https' "$SOURCE_URL" -o output/health-coverage-basics.pdf
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib
+          p=pathlib.Path('output/health-coverage-basics.pdf')
+          b=p.read_bytes()
+          assert b.startswith(b'%PDF-') and b'%%EOF' in b[-2048:]
+          assert 10000<len(b)<=30000000
+          m={'source_id':'cms-health-coverage-basics','url':os.environ['SOURCE_URL'],'file':p.name,'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest(),'classification':'SOURCE_ONLY','rights':'Federal publication; exact authorship and third-party material pending. US-specific context. Exclude quizzes and answers.'}
+          pathlib.Path('output/manifest.json').write_text(json.dumps(m,indent=2)+'\n')
+          print(m)
+          PY
+      - name: Upload source only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cms-health-insurance-source
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
