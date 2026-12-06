@@ -1,0 +1,39 @@
+name: World Bank takaful source transport
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/worldbank-takaful-source.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Fetch and verify public original PDF
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          url='https://documents1.worldbank.org/curated/en/978831468321853261/pdf/732870PUB0EPI00200pub0date010017012.pdf'
+          curl --fail --location --retry 2 --max-time 180 --max-filesize 50000000 --proto '=https' --proto-redir '=https' "$url" -o output/takaful-mutual-insurance.pdf
+          export SOURCE_URL="$url"
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib
+          p=pathlib.Path('output/takaful-mutual-insurance.pdf')
+          b=p.read_bytes()
+          assert b.startswith(b'%PDF-') and b'%%EOF' in b[-2048:]
+          assert 100000<len(b)<=50000000
+          m={'source_url':os.environ['SOURCE_URL'],'title':'Takaful and Mutual Insurance: Alternative Approaches to Managing Risks','edition':'2013','license_claim':'CC BY 3.0 Unported; third-party exceptions; review required','classification':'SOURCE_ONLY','file':p.name,'size_bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()}
+          pathlib.Path('output/manifest.json').write_text(json.dumps(m,indent=2)+'\n')
+          print(m)
+          PY
+      - name: Upload source-only artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: worldbank-takaful-source
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
