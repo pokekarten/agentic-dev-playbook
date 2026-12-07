@@ -29,10 +29,16 @@ def info(repo):
     i=API.model_info(repo,files_metadata=True)
     if not i.sha:raise ValueError("no resolved revision")
     return i
-def stats(t):
-    x=t.float()
-    if not torch.isfinite(x).all():raise ValueError("nonfinite tensor")
-    return {"shape":list(t.shape),"dtype":str(t.dtype),"n":t.numel(),"norm":float(torch.linalg.vector_norm(x)),"max_abs":float(x.abs().max()) if x.numel() else 0.}
+def stats(t,key=""):
+    x=t.float(); finite=torch.isfinite(x)
+    nonfinite=int((~finite).sum())
+    if nonfinite:
+        # Legacy GPT-NeoX serializes a non-trainable attention mask sentinel.
+        # Only permit negative infinity in the exact masked_bias buffer.
+        if not (key.endswith(".attention.masked_bias") and torch.isneginf(x[~finite]).all()):
+            raise ValueError(f"nonfinite tensor {key}: {nonfinite}/{x.numel()}")
+        return {"shape":list(t.shape),"dtype":str(t.dtype),"n":t.numel(),"norm":None,"max_abs":None,"nonfinite":nonfinite,"classification":"attention_mask_buffer_negative_infinity"}
+    return {"shape":list(t.shape),"dtype":str(t.dtype),"n":t.numel(),"norm":float(torch.linalg.vector_norm(x)),"max_abs":float(x.abs().max()) if x.numel() else 0.,"nonfinite":0}
 def basefiles(i):
     names={x.rfilename for x in i.siblings}
     if "model.safetensors" in names:return ["model.safetensors"]
@@ -48,9 +54,10 @@ def getbase(size):
             for k in f.keys():
                 if k in b:raise ValueError("duplicate base tensor")
                 b[k]=f.get_tensor(k)
-    inventory={k:stats(t) for k,t in b.items()}
+    inventory={k:stats(t,k) for k,t in b.items()}
     report["base"][str(size)]={"repo":repo,"revision":i.sha,"files":files,"config":cfg,"tensor_count":len(b),"scalar_count":sum(x["n"] for x in inventory.values()),"tensors":inventory}
     save()
+    print("BASE_VERIFIED",size,i.sha,len(b),sum(x["n"] for x in inventory.values()),flush=True)
     return b,cfg
 def getadapter(size,suffix,b,cfg):
     name=f"pythia-{size}m-insurance-{suffix}";repo="anonfactpod/"+name;i=info(repo)
@@ -58,7 +65,7 @@ def getadapter(size,suffix,b,cfg):
     assert c["peft_type"]=="LORA" and not c.get("use_dora") and not c.get("use_rslora") and not c.get("rank_pattern") and not c.get("alpha_pattern") and not c.get("fan_in_fan_out")
     p,meta=fetch(repo,"adapter_model.safetensors",i,KNOWN.get(name.removeprefix("pythia-")))
     with safe_open(str(p),framework="pt",device="cpu") as f:t={k:f.get_tensor(k) for k in f.keys()}
-    inv={k:stats(v) for k,v in t.items()}
+    inv={k:stats(v,k) for k,v in t.items()}
     keys=sorted(k for k in t if k.endswith(".lora_A.weight"))
     assert len(keys)*2==len(t)
     scale=c["lora_alpha"]/c["r"]; modules={}; factors={}
@@ -88,7 +95,7 @@ def getadapter(size,suffix,b,cfg):
         modules[basekey]={"shape":list(w.shape),"delta_norm":sq**.5,"delta_rms":(sq/w.numel())**.5,"max_abs_delta":peak,"base_reference_norm":wn,"relative_to_current_base_reference":sq**.5/wn if wn else None,"singular_values":singular.tolist(),"top3_energy":float(pwr[:3].sum()),"effective_rank":float(np.exp(-sum(float(x*np.log(x)) for x in pwr if x>0))),"qkv_energy":None if head_sq is None or not sq else (head_sq/sq).tolist()}
         factors[basekey]=(a,bb,scale,sq)
     report["adapters"][name]={"repo":repo,"revision":i.sha,"config":c,"config_file":cmeta,"weight_file":meta,"tensor_count":len(t),"scalar_count":sum(x["n"] for x in inv.values()),"all_tensors":inv,"modules":modules,"effective_entries":sum(np.prod(v["shape"]).item() for v in modules.values())}
-    save();return factors
+    save();print("ADAPTER_VERIFIED",name,i.sha,len(t),sum(x["n"] for x in inv.values()),flush=True);return factors
 def pair(left,right,lf,rf):
     rows={}
     for k in sorted(lf.keys()&rf.keys()):
@@ -113,5 +120,6 @@ def main():
     report["complete"]=len(report["base"])==3 and len(report["adapters"])==8 and not report["errors"]
     save()
     print(json.dumps({"complete":report["complete"],"bases":list(report["base"]),"adapters":list(report["adapters"]),"errors":report["errors"]},indent=2))
+    print("AUDIT_SUMMARY",json.dumps({"base":{k:{"revision":v["revision"],"files":v["files"],"tensor_count":v["tensor_count"],"scalar_count":v["scalar_count"]} for k,v in report["base"].items()},"adapters":{k:{"revision":v["revision"],"weight_file":v["weight_file"],"tensor_count":v["tensor_count"],"scalar_count":v["scalar_count"],"effective_entries":v["effective_entries"],"module_count":len(v["modules"]),"module_norms":{m:x["delta_norm"] for m,x in v["modules"].items()}} for k,v in report["adapters"].items()},"errors":report["errors"]}))
     if not report["complete"]:raise SystemExit(1)
 if __name__=="__main__":main()
