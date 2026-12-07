@@ -1,5 +1,5 @@
 """Independent, synthetic contrastive probes, no third-party training corpus."""
-import json, hashlib, pathlib, gc, math
+import json, hashlib, pathlib, gc, math, traceback
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from huggingface_hub import hf_hub_download
@@ -9,7 +9,7 @@ OUT=pathlib.Path("audit-output");OUT.mkdir(exist_ok=True)
 BASE={
 70:("a39f36b100fe8a5377810d56c3f4789b9c53ac42","ebfa4e2f18696ebd83716a0d39fe2c025f2ff8483f72a83ca59c475692fc9d15"),
 160:("50f5173d932e8e61f858120bcb800b97af589f46","29d2e457a664e41c12c735f20a36dc0956a665f614a54ce5db21a32e75965270"),
-410:("9879c9b5f8bea9051dcb0e68dff21493d67e9d4f","3e09001631bb18ec8a6f4522f8eab26a53099e69228f9822adc91bfbe27511b")}
+410:("9879c9b5f8bea9051dcb0e68dff21493d67e9d4f","3e09001631bb18ec8a6f4522f8e6ab26a53099e69228f9822adc91bfbe27511b")}
 AD={
 (70,"5-sft"):("41192df146854ff2e989465288b8e591b8f5c2ee","4f3f7b3ff6772e74b69cd6b36775af9fff1e7e0253e444d9ce741c949eacc79f"),
 (70,"30-sft"):("ead2978fcff1d19a54424b2aaa6868716106ef8c","fc10f2681cece6b7c5c6b7ca205ef06acbe3f463853f2e15b640799db3eca8ac"),
@@ -151,7 +151,7 @@ def main():
                 save(); print("BEHAVIOR",key,json.dumps(report["models"][key]["groups"]),flush=True)
             del model,params,originals,adapters;gc.collect()
         except Exception as e:
-            report["errors"].append({"size":size,"error":str(e)});save()
+            report["errors"].append({"size":size,"error":repr(e),"traceback":traceback.format_exc()});save()
     report["complete"]=not report["errors"] and len(report["models"])==23
     save();print("BEHAVIOR_SUMMARY",json.dumps({"complete":report["complete"],"count":len(report["models"]),"models":{k:v["groups"] for k,v in report["models"].items()},"errors":report["errors"]}))
     if not report["complete"]:raise SystemExit(1)
