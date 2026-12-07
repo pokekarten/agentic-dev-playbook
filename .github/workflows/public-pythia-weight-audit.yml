@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/public-pythia-weight-audit.yml
       - scripts/public_pythia_weight_audit.py
+      - scripts/public_pythia_behavior_audit.py
 permissions:
   contents: read
 jobs:
@@ -31,5 +32,17 @@ jobs:
         with:
           name: pythia-full-weight-audit
           path: audit-output/report.json
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Install inference dependencies
+        run: python3 -m pip install transformers==4.51.3
+      - name: Independent contrastive probes and ablations
+        run: python3 scripts/public_pythia_behavior_audit.py
+      - name: Upload behavior statistics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pythia-behavior-audit
+          path: audit-output/behavior.json
           retention-days: 7
           if-no-files-found: warn
