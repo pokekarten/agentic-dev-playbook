@@ -1,0 +1,48 @@
+name: Public Pythia full-weight audit
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/public-pythia-weight-audit.yml
+      - scripts/public_pythia_weight_audit.py
+      - scripts/public_pythia_behavior_audit.py
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install CPU dependencies
+        run: |
+          python3 -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
+          python3 -m pip install numpy==2.2.6 safetensors==0.5.3 huggingface_hub==0.32.4
+      - name: Audit all tensors and effective updates
+        run: python3 scripts/public_pythia_weight_audit.py
+      - name: Upload statistics only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pythia-full-weight-audit
+          path: audit-output/report.json
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Install inference dependencies
+        run: python3 -m pip install transformers==4.51.3
+      - name: Independent contrastive probes and ablations
+        run: python3 scripts/public_pythia_behavior_audit.py
+      - name: Upload behavior statistics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pythia-behavior-audit
+          path: audit-output/behavior.json
+          retention-days: 7
+          if-no-files-found: warn
