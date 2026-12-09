@@ -1,0 +1,56 @@
+name: Igloo historical offline environments
+on:
+  push:
+    branches: [tools/igloo-offline-wheelhouse-20261209]
+    paths: ['.github/workflows/igloo-historical-wheelhouses.yml']
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {sdk: '1.0.0', client: '2.0.0', python: '3.13'}
+          - {sdk: '2.0.0', client: '3.0.1', python: '3.13'}
+          - {sdk: '2.1.0', client: '5.0.0', python: '3.13'}
+          - {sdk: '2.2.0', client: '5.0.0', python: '3.13'}
+          - {sdk: '2.2.1', client: '5.0.0', python: '3.13'}
+          - {sdk: '2.3.0', client: '7.0.0', python: '3.13'}
+          - {sdk: '2.3.1', client: '7.0.0', python: '3.13'}
+          - {sdk: '1.0.0', client: '2.0.0', python: '3.9'}
+          - {sdk: '2.1.0', client: '5.0.0', python: '3.10'}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Download and independently install
+        env:
+          SDK: ${{ matrix.sdk }}
+          CLIENT: ${{ matrix.client }}
+        run: |
+          set -euxo pipefail
+          mkdir -p bundle/wheels
+          python -m pip download --only-binary=:all: --dest bundle/wheels "wtwco-igloo==$SDK" "wtwco-igloo-cloud-api-client==$CLIENT" pytest coverage
+          (cd bundle && sha256sum wheels/*.whl > SHA256SUMS)
+          python -m venv verify
+          verify/bin/python -m pip install --no-index --find-links bundle/wheels "wtwco-igloo==$SDK" "wtwco-igloo-cloud-api-client==$CLIENT" pytest coverage
+          verify/bin/python -m pip check | tee bundle/pip-check.txt
+          verify/bin/python -m pip freeze > bundle/requirements-resolved.txt
+          verify/bin/python --version > bundle/python-version.txt
+          verify/bin/python - <<'PY' | tee bundle/smoke-test.txt
+          import os, importlib.metadata as m
+          import wtwco_igloo
+          import wtwco_igloo_cloud_api_client
+          if m.version('wtwco-igloo') != os.environ['SDK'] or m.version('wtwco-igloo-cloud-api-client') != os.environ['CLIENT']:
+              raise RuntimeError('version mismatch')
+          print('IMPORT PASS',m.version('wtwco-igloo'),m.version('wtwco-igloo-cloud-api-client'))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: igloo-history-${{ matrix.sdk }}-py${{ matrix.python }}
+          path: bundle/
+          retention-days: 7
+          if-no-files-found: error
