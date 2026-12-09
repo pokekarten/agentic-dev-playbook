@@ -1,0 +1,97 @@
+name: Qwen3.5 4B public SDK diagnostic
+on:
+  push:
+    branches: [tools/igloo-offline-wheelhouse-20261209]
+    paths: ['.github/workflows/qwen35-4b-igloo-diagnostic.yml']
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Fetch public model and pinned CPU runtime
+        run: |
+          set -euxo pipefail
+          mkdir -p evidence runtime model
+          curl -fL --retry 2 https://github.com/ggml-org/llama.cpp/releases/download/b12208/llama-b12208-bin-ubuntu-x64.tar.gz -o runtime.tar.gz
+          sha256sum runtime.tar.gz > evidence/runtime.sha256
+          tar -xzf runtime.tar.gz -C runtime
+          python - <<'PY'
+          import json, urllib.request, hashlib, pathlib
+          repo='ggml-org/Qwen3.5-4B-GGUF'
+          data=json.load(urllib.request.urlopen('https://huggingface.co/api/models/'+repo+'?blobs=true'))
+          revision=data['sha']
+          matches=[s for s in data['siblings'] if s['rfilename'].lower().endswith('q4_k_m.gguf') and 'mmproj' not in s['rfilename'].lower()]
+          if len(matches)!=1: raise RuntimeError(str(matches))
+          f=matches[0]; expected=f['lfs']['sha256']
+          url='https://huggingface.co/'+repo+'/resolve/'+revision+'/'+f['rfilename']
+          h=hashlib.sha256(); size=0
+          with urllib.request.urlopen(url,timeout=120) as r, open('model/model.gguf','wb') as out:
+              while True:
+                  b=r.read(8*1024*1024)
+                  if not b: break
+                  out.write(b);h.update(b);size+=len(b)
+          if h.hexdigest()!=expected or size!=f['size']: raise ValueError('model digest/size mismatch')
+          pathlib.Path('evidence/model.json').write_text(json.dumps(dict(repo=repo,revision=revision,file=f['rfilename'],sha256=expected,size=size),indent=2))
+          print('VERIFIED MODEL',revision,expected,size,flush=True)
+          PY
+      - name: Text-only CPU inference with and without API reference
+        run: |
+          set -euxo pipefail
+          BIN="$(find runtime -type f -name llama-server | head -1)"
+          export LD_LIBRARY_PATH="$(dirname "$BIN"):${LD_LIBRARY_PATH:-}"
+          "$BIN" --version > evidence/runtime-version.txt 2>&1
+          "$BIN" -m model/model.gguf --host 127.0.0.1 --port 8080 -c 2048 -t 4 -ngl 0 --jinja > evidence/server.log 2>&1 &
+          SERVER=$!
+          trap 'kill "$SERVER" || true' EXIT
+          python - <<'PY'
+          import json,time,urllib.request,pathlib
+          p=pathlib.Path('evidence')
+          # Original synthetic cases written for this public test, not private EVAL.
+          cases=[
+           ('List accessible workspaces from Connection.','get_workspaces','Connection.get_workspaces lists accessible workspaces.'),
+           ('Retrieve a workspace by its numerical ID, not its name.','get_workspace_by_id','Connection.get_workspace_by_id looks up a workspace by ID; get_workspace looks up by name.'),
+           ('List available models in an existing Workspace.','get_models','Workspace.get_models lists models; get_projects lists projects.'),
+           ('Find a project using its numeric identifier on Workspace.','get_project_by_id','Workspace.get_project_by_id uses the project identifier.'),
+           ('Retrieve up to 200 runs across projects by IDs in a Workspace.','get_runs_by_ids','Workspace.get_runs_by_ids accepts run IDs across projects.'),
+           ('Identify configured publishing destinations for a Workspace.','get_publishing_destinations','Workspace.get_publishing_destinations enumerates publishing destinations; permission is separate.'),
+           ('Request cancellation of an existing Job.','cancel','Job.cancel requests cancellation; Job.get_state checks state.'),
+           ('Install the vendor agent skill into a skills directory.','install_skill','The top-level install_skill function installs the bundled agent skill.')]
+          (p/'cases.json').write_text(json.dumps(cases,indent=2))
+          for _ in range(120):
+              try:
+                  with urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=2) as r:
+                      if r.status==200: break
+              except Exception: time.sleep(2)
+          else: raise RuntimeError('server not ready')
+          results=[]
+          for arm in ['base','reference']:
+              for idx,(q,answer,ref) in enumerate(cases):
+                  prompt='WTW Igloo Python SDK 2.4.0. Return only the exact unqualified Python method or function name, with no parentheses or explanation.\n'
+                  if arm=='reference': prompt+='API reference: '+ref+'\n'
+                  prompt+=q
+                  body=dict(messages=[dict(role='user',content=prompt)],temperature=0,max_tokens=32,chat_template_kwargs=dict(enable_thinking=False))
+                  req=urllib.request.Request('http://127.0.0.1:8080/v1/chat/completions',data=json.dumps(body).encode(),headers={'Content-Type':'application/json'})
+                  start=time.monotonic()
+                  with urllib.request.urlopen(req,timeout=120) as r: response=json.load(r)
+                  msg=response['choices'][0]['message']
+                  raw=msg.get('content') or ''
+                  result=dict(arm=arm,id=idx,expected=answer,raw=raw,correct=raw.strip()==answer,seconds=time.monotonic()-start,response=response)
+                  results.append(result)
+                  (p/'results.json').write_text(json.dumps(results,indent=2))
+                  print(arm,idx,repr(raw),result['correct'],flush=True)
+          summary={a:dict(correct=sum(x['correct'] for x in results if x['arm']==a),n=sum(x['arm']==a for x in results)) for a in ['base','reference']}
+          (p/'summary.json').write_text(json.dumps(summary,indent=2))
+          print(summary)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qwen35-4b-igloo-diagnostic
+          path: evidence/
+          retention-days: 7
+          if-no-files-found: error
