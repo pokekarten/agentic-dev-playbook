@@ -1,0 +1,40 @@
+name: Export relocatable CPython runtimes for offline tests
+on:
+  push:
+    branches:
+      - tools/igloo-offline-wheelhouse-20261209
+    paths:
+      - '.github/workflows/igloo-historical-runtimes.yml'
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.9', '3.10', '3.13']
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Download public standalone Python
+        env:
+          UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/uv-python
+        run: |
+          set -euxo pipefail
+          python -m pip install uv
+          uv python install ${{ matrix.python }}
+          exe="$(uv python find --managed-python ${{ matrix.python }})"
+          exe="$(readlink -f "$exe")"
+          root="$(dirname "$(dirname "$exe")")"
+          "$exe" --version
+          mkdir -p bundle
+          tar -C "$root" -czf bundle/python.tar.gz .
+          (cd bundle && sha256sum python.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: igloo-runtime-linux-py${{ matrix.python }}
+          path: bundle/
+          retention-days: 7
+          if-no-files-found: error
