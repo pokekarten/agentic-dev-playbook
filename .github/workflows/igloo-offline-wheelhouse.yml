@@ -1,0 +1,51 @@
+name: Igloo public package offline wheelhouse
+on:
+  push:
+    branches:
+      - tools/igloo-offline-wheelhouse-20261209
+    paths:
+      - '.github/workflows/igloo-offline-wheelhouse.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wheelhouse:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Download public wheels
+        run: |
+          set -euxo pipefail
+          mkdir -p bundle/wheels
+          python -m pip download --only-binary=:all: --dest bundle/wheels 'wtwco-igloo==2.4.0' 'wtwco-igloo-cloud-api-client==11.0.0' pytest coverage
+          (cd bundle && sha256sum wheels/*.whl > SHA256SUMS)
+      - name: Offline installation and smoke tests
+        run: |
+          set -euxo pipefail
+          (cd bundle && sha256sum -c SHA256SUMS)
+          python -m venv verify
+          verify/bin/python -m pip install --no-index --find-links bundle/wheels 'wtwco-igloo==2.4.0' 'wtwco-igloo-cloud-api-client==11.0.0' pytest coverage
+          verify/bin/python -m pip check | tee bundle/pip-check.txt
+          verify/bin/python -m pip freeze > bundle/requirements-resolved.txt
+          verify/bin/python - <<'PY' | tee bundle/smoke-test.txt
+          import importlib.metadata as m
+          import wtwco_igloo
+          import wtwco_igloo_cloud_api_client
+          assert m.version('wtwco-igloo') == '2.4.0'
+          assert m.version('wtwco-igloo-cloud-api-client') == '11.0.0'
+          print('SDK and client import PASS')
+          PY
+          python --version > bundle/python-version.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: igloo-2.4.0-linux-py${{ matrix.python }}
+          path: bundle/
+          retention-days: 7
+          if-no-files-found: error
