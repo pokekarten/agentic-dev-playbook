@@ -1,0 +1,52 @@
+name: Igloo public release archive
+on:
+  push:
+    branches:
+      - tools/igloo-offline-wheelhouse-20261209
+    paths:
+      - '.github/workflows/igloo-public-release-archive.yml'
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Fetch and verify official release artifacts
+        run: |
+          set -eu
+          mkdir -p bundle/packages bundle/metadata
+          python - <<'PY'
+          import hashlib, json, pathlib, urllib.request, urllib.parse
+          root = pathlib.Path('bundle')
+          records = []
+          def fetch(url):
+              with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent':'public-package-research/1.0'}), timeout=45) as r:
+                  return r.read()
+          for name in ('wtwco-igloo','wtwco-igloo-cloud-api-client'):
+              raw=fetch('https://pypi.org/pypi/'+name+'/json')
+              (root/'metadata'/f'{name}.json').write_bytes(raw)
+              data=json.loads(raw)
+              for version, artifacts in sorted(data['releases'].items()):
+                  for item in artifacts:
+                      url=item['url']; filename=item['filename']
+                      if urllib.parse.urlparse(url).hostname != 'files.pythonhosted.org' or pathlib.Path(filename).name != filename:
+                          raise ValueError('unexpected artifact locator')
+                      payload=fetch(url)
+                      digest=hashlib.sha256(payload).hexdigest()
+                      if digest != item['digests']['sha256'] or len(payload)!=item['size']:
+                          raise ValueError('digest or size mismatch '+filename)
+                      (root/'packages'/filename).write_bytes(payload)
+                      records.append({'package':name,'version':version,'filename':filename,'sha256':digest,'size':len(payload),'url':url,'upload_time':item.get('upload_time_iso_8601'),'type':item['packagetype'],'yanked':item['yanked']})
+          (root/'manifest.json').write_text(json.dumps(records,indent=2)+'\n')
+          print('VERIFIED',len(records),'artifacts',sum(x['size'] for x in records),'bytes')
+          for r in records: print(r['package'],r['version'],r['type'],r['sha256'])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: igloo-public-release-archive
+          path: bundle/
+          retention-days: 7
+          if-no-files-found: error
