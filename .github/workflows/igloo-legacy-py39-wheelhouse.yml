@@ -29,8 +29,8 @@ jobs:
         run: |
           set -euxo pipefail
           mkdir -p bundle/wheels
-          "$LEGACY_PY" -m ensurepip --upgrade
-          "$LEGACY_PY" -m pip download --only-binary=:all: --dest bundle/wheels "wtwco-igloo==$SDK" "wtwco-igloo-cloud-api-client==$CLIENT" pytest coverage
+          "$LEGACY_PY" -m venv download-env
+          download-env/bin/python -m pip download --only-binary=:all: --dest bundle/wheels "wtwco-igloo==$SDK" "wtwco-igloo-cloud-api-client==$CLIENT" pytest coverage
           (cd bundle && sha256sum wheels/*.whl > SHA256SUMS)
           "$LEGACY_PY" -m venv verify
           verify/bin/python -m pip install --no-index --find-links bundle/wheels "wtwco-igloo==$SDK" "wtwco-igloo-cloud-api-client==$CLIENT" pytest coverage
