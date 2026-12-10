@@ -1,0 +1,77 @@
+name: Repackage verified public Qwen weight artifacts
+on:
+  push:
+    branches:
+      - tools/qwen35-4b-igloo-offline-restore-20261210
+    paths:
+      - .github/workflows/qwen35-4b-rechunk.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rechunk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        chunk: ['shard1-00', 'shard1-01', 'shard1-02', 'shard1-03', 'shard1-04', 'shard2-00', 'shard2-01', 'shard2-02', 'shard2-03']
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48627926953
+          name: qwen35-4b-${{ matrix.chunk }}
+          path: source
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48627926953
+          name: qwen35-4b-config-tokenizer
+          path: metadata
+      - name: Verify the parent chunk and split to 250 MB
+        env:
+          CHUNK: ${{ matrix.chunk }}
+        run: |
+          set -euo pipefail
+          grep "  ${CHUNK}$" metadata/PARTS.sha256 | (cd source && sha256sum -c -)
+          mkdir pieces
+          split -b 250000000 -d -a 2 "source/$CHUNK" "pieces/$CHUNK."
+          cd pieces
+          sha256sum "$CHUNK".* > "$CHUNK.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-${{ matrix.chunk }}-part00
+          path: pieces/${{ matrix.chunk }}.00
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-${{ matrix.chunk }}-part01
+          path: pieces/${{ matrix.chunk }}.01
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-${{ matrix.chunk }}-part02
+          path: pieces/${{ matrix.chunk }}.02
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-${{ matrix.chunk }}-part03
+          path: pieces/${{ matrix.chunk }}.03
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-${{ matrix.chunk }}-checksum
+          path: pieces/${{ matrix.chunk }}.sha256
+          if-no-files-found: error
+          retention-days: 3
