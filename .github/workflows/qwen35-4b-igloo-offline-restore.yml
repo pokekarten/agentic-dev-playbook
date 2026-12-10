@@ -1,0 +1,141 @@
+name: Public Qwen 3.5 4B and Igloo offline inputs
+on:
+  push:
+    branches:
+      - tools/qwen35-4b-igloo-offline-restore-20261210
+    paths:
+      - .github/workflows/qwen35-4b-igloo-offline-restore.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wheels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Download public SDK and dependencies
+        run: |
+          python -m pip download --only-binary=:all: --dest wheelhouse 'wtwco-igloo==2.4.0' 'wtwco-igloo-cloud-api-client==11.0.0'
+          cd wheelhouse
+          sha256sum *.whl > SHA256SUMS
+      - name: Clean offline install and import
+        run: |
+          python -m venv verify
+          verify/bin/python -m pip install --no-index --find-links wheelhouse 'wtwco-igloo==2.4.0' 'wtwco-igloo-cloud-api-client==11.0.0'
+          verify/bin/python -m pip check
+          verify/bin/python -c "import httpx2, wtwco.igloo"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: igloo-public-cp313-wheelhouse
+          path: wheelhouse
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Download public pinned model only
+        run: |
+          python -m pip install huggingface_hub
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          snapshot_download(repo_id="Qwen/Qwen3.5-4B", revision="851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a", local_dir="model", allow_patterns=["*.json","*.safetensors","*.jinja","*.txt","*.md","LICENSE*"])
+          PY
+      - name: Verify original hashes and split large weights
+        run: |
+          cd model
+          sha256sum -c <<'EOF'
+          26a93f066e1916adb13453dae5a0c707c0fbc71299ed98779571a907b8e74c61  model.safetensors-00001-of-00002.safetensors
+          cb544bd9bfae93dc59b0f22b292f5933573854a7f9b97835c67060d7d910e188  model.safetensors-00002-of-00002.safetensors
+          5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42  tokenizer.json
+          EOF
+          mkdir -p ../parts ../metadata
+          split -b 1000000000 -d -a 2 model.safetensors-00001-of-00002.safetensors ../parts/shard1-
+          split -b 1000000000 -d -a 2 model.safetensors-00002-of-00002.safetensors ../parts/shard2-
+          find . -maxdepth 1 -type f ! -name '*.safetensors' -exec cp {} ../metadata/ \;
+          cd ../parts
+          sha256sum shard* > ../metadata/PARTS.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-config-tokenizer
+          path: metadata
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-shard1-00
+          path: parts/shard1-00
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-shard1-01
+          path: parts/shard1-01
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-shard1-02
+          path: parts/shard1-02
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-shard1-03
+          path: parts/shard1-03
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-shard1-04
+          path: parts/shard1-04
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-shard1-05
+          path: parts/shard1-05
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-shard2-00
+          path: parts/shard2-00
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-shard2-01
+          path: parts/shard2-01
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-shard2-02
+          path: parts/shard2-02
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-4b-shard2-03
+          path: parts/shard2-03
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
