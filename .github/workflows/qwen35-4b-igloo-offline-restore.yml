@@ -6,6 +6,9 @@ on:
     paths:
       - .github/workflows/qwen35-4b-igloo-offline-restore.yml
   workflow_dispatch:
+concurrency:
+  group: qwen35-4b-igloo-offline-restore
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -26,7 +29,7 @@ jobs:
           python -m venv verify
           verify/bin/python -m pip install --no-index --find-links wheelhouse 'wtwco-igloo==2.4.0' 'wtwco-igloo-cloud-api-client==11.0.0'
           verify/bin/python -m pip check
-          verify/bin/python -c "import httpx2, wtwco.igloo"
+          verify/bin/python -c "import httpx2, wtwco_igloo, wtwco_igloo_cloud_api_client"
       - uses: actions/upload-artifact@v4
         with:
           name: igloo-public-cp313-wheelhouse
