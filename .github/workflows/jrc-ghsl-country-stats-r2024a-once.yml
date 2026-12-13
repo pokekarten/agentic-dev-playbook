@@ -1,0 +1,42 @@
+name: JRC GHSL Country Stats R2024A receipt
+on:
+  push:
+    branches: [research/jrc-ghsl-country-stats-r2024a-receipt]
+    paths: [.github/workflows/jrc-ghsl-country-stats-r2024a-once.yml]
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch fixed public JRC distribution and product licence
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/jrc-country-stats"
+          cd "$RUNNER_TEMP/jrc-country-stats"
+          dir='ftp/jrc-opendata/GHSL/GHS_COUNTRY_STATS_MT_GLOBE_R2024A'
+          file='GHS_COUNTRY_STATS_MT_GLOBE_R2024_V1_0.zip'
+          for host in jeodpp.jrc.ec.europa.eu cidportal.jrc.ec.europa.eu; do
+            base="https://$host/$dir"
+            if curl --fail --silent --show-error --proto '=https' --proto-redir '=https' --location --connect-timeout 12 --max-time 50 --max-filesize 3000000 "$base/V1-0/$file" --output "$file" &&
+               curl --fail --silent --show-error --proto '=https' --proto-redir '=https' --location --connect-timeout 12 --max-time 20 --max-filesize 32768 "$base/copyright.txt" --output copyright.txt; then
+              printf '%s\n' "$base/V1-0/$file" "$base/copyright.txt" > sources.txt
+              break
+            fi
+          done
+          test -s sources.txt
+          grep -q 'Creative Commons Attribution 4.0' copyright.txt
+          unzip -t "$file"
+          unzip -l "$file"
+          sha256sum "$file" copyright.txt > SHA256SUMS
+          wc -c "$file" copyright.txt
+          cat SHA256SUMS
+      - name: Retain the CC BY public source with attribution and hashes
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: jrc-ghsl-country-stats-r2024a
+          path: ${{ runner.temp }}/jrc-country-stats/
+          if-no-files-found: error
+          retention-days: 1
