@@ -1,0 +1,45 @@
+name: Obtain official Go 1.27.5 for offline replay
+on:
+  push:
+    branches: [research/offline-go1275-official-archive-once-20261221]
+    paths: [.github/workflows/official-portable-go1275-once.yml]
+permissions:
+  contents: read
+jobs:
+  go-archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch and verify unchanged upstream Go distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/go-evidence" "$RUNNER_TEMP/go-smoke"
+          cd "$RUNNER_TEMP/go-evidence"
+          archive=go1.27.5.linux-amd64.tar.gz
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 100 --max-filesize 80000000 -o "$archive" "https://go.dev/dl/$archive"
+          printf '%s  %s\n' 174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 "$archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP/go-smoke" --no-same-owner --no-same-permissions
+          got="$(env GOTOOLCHAIN=local "$RUNNER_TEMP/go-smoke/go/bin/go" version)"
+          test "$got" = 'go version go1.27.5 linux/amd64'
+          printf '%s\n' "$got"
+      - name: Compile a standard-library-only control with network modules disabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/go-smoke"
+          cat > hello.go <<'EOF'
+          package main
+          import "fmt"
+          func main() { fmt.Println("offline-go-stdlib-ok") }
+          EOF
+          GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOENV=off CGO_ENABLED=0 ./go/bin/go build -trimpath -o hello hello.go
+          test "$(./hello)" = offline-go-stdlib-ok
+      - name: Publish only untouched public upstream archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: go1.27.5-linux-amd64-original
+          path: ${{ runner.temp }}/go-evidence/go1.27.5.linux-amd64.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
