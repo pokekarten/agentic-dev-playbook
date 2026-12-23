@@ -47,7 +47,7 @@ jobs:
           install -m 700 "$RUNNER_TEMP/rattle-candidate" build/rattle
           command -v bazel
           bazel --version
-          bazel build --jobs=2 --local_ram_resources=10000 --output_groups=code //library/core
+          bazel build --jobs=2 --output_groups=code //library/core
           test -f bazel-bin/library/core/core.rti
           cat > smoke/main.rt <<'EOF'
           #![dialect(Rust)]
