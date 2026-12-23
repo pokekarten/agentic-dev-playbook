@@ -70,12 +70,13 @@ fn main() -> u8 {
         def isolated(seconds, bindings, *cmd):
             env={"PATH": os.environ["PATH"], "HOST_NET":host_net}
             run("timeout", str(seconds), "unshare", "-Urn", "sh", "-c",
-                'set -eu; test "$(readlink /proc/self/ns/net)" != "$HOST_NET"; exec bwrap --unshare-all --share-net --die-with-parent --new-session --cap-drop ALL --proc /proc --dev /dev --tmpfs /tmp --chdir /tmp --clearenv --setenv LC_ALL C "$@"',
+                'set -eu; test "$(readlink /proc/self/ns/net)" != "$HOST_NET"; exec bwrap --unshare-all --share-net --die-with-parent --new-session --cap-drop ALL --tmpfs /proc --dev /dev --tmpfs /tmp --chdir /tmp --clearenv --setenv LC_ALL C "$@"',
                 "sh", *bindings, *cmd, env=env)
         isolated(180, ["--ro-bind",str(compiler),"/compiler","--ro-bind",str(source),"/src","--ro-bind",str(inp),"/input","--bind",str(out),"/out"], "/compiler","build","--unproved","--threads","1","--crate-name","app","--output","/out/smoke","--library-crates","core","core=/src/rattle/library/core/src/lib.rt","app=/input/main.rt,core")
         app=out/"smoke"
         verified(app,LOCK["generic_elf_sha256"])
         isolated(10, ["--ro-bind",str(app),"/app"], "/app")
         print("RATTLE_SYNC_OK " + LOCK["source_commit"] + " " + sha(app))
+        print("RATTLE_ISOLATION proc=empty_tmpfs net=fresh_namespace")
 if __name__ == "__main__":
     main()

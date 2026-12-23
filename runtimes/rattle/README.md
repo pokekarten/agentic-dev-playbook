@@ -17,7 +17,7 @@ locked compiler. Never send private code or inputs to public runners.
 
 Lock file records platform, source commit, archive and binary hashes, binary size,
 and expected ELF hash. The smoke compiles and runs a generic arithmetic program
-in a fresh, network-isolated namespace with read-only compiler, official source
+in a fresh, network-isolated namespace with an empty tmpfs at /proc (no host or fresh procfs access), read-only compiler, official source
 and generic input. The compiler uses `--unproved`: successful execution is not
 a formal proof. The binary is community-built; the independent source rebuild
 is a separate provenance gate. No proof caches or private data are shipped.
@@ -29,3 +29,5 @@ runner and in a separate Dot Linux VM, both output ELF SHA-256
 `58cecbada538c933bd119ac4c25adfcb483f854a11f60c986d4228d97574cc55`.
 This exact sync script passed in Dot with the pinned offline inputs. Other
 environments must produce their own RATTLE_SYNC_OK receipt; do not infer a pass.
+
+2026-12-23: Muse independently reported the empty tmpfs /proc isolation variant twice with same locked ELF hash. Dot reran this stricter variant twice, identical expected output and exit 0, now the default. Network/user namespace check is unchanged; no fallback or bypass if unshare fails. Older Luna uid_map denial is not resolved by this change.
