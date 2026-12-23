@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/rattle-pinned-binary-smoke.yml'
+      - 'runtimes/rattle/**'
 permissions:
   contents: read
 concurrency:
@@ -16,6 +17,24 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
+      - name: Python Rust R generic runtime parity smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          python3 --version
+          python3 -c 'assert sum(range(8)) == 28; print("PYTHON_SMOKE_OK 28")'
+          rustc --version
+          printf '%s\n' 'fn main() { assert_eq!((0..8).sum::<u32>(),28); println!("RUST_SMOKE_OK 28"); }' > runtime-smoke.rs
+          rustc runtime-smoke.rs -o runtime-smoke
+          ./runtime-smoke
+          if ! command -v Rscript; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends r-base-core
+          fi
+          Rscript --version
+          printf '%s\n' 'stopifnot(sum(0:7)==28); cat("R_SMOKE_OK 28\\n")' > runtime-smoke.R
+          Rscript --vanilla runtime-smoke.R
       - name: Obtain exact public compiler bytes (no installer or proof caches)
         shell: bash
         run: |
