@@ -6,7 +6,7 @@ One generic arithmetic program, sum of 0 through 7 = 28. A pass means the langua
 |---|---|---|---|---|
 | Dot Linux x86_64 | 3.12.16 PASS | 1.85.1 PASS | 4.6.1 PASS | pinned 3237c14 core PASS; no proof |
 | GitHub hosted Ubuntu | 3.12.3 PASS | 1.100.1 PASS | 4.3.3 PASS | pinned 3237c14 core PASS; no proof |
-| Luna cloud | 3.12.14 PASS | initially absent | initially absent | archive hash PASS; execution blocked by read-only /proc/self/uid_map |
+| Luna cloud | 3.12.14 PASS | 1.85.1 PASS via online/offline sync | 4.6.1 PASS via online/offline sync | archive hash PASS; execution blocked by read-only /proc/self/uid_map |
 | Astra, Muse, second Dot | pending separately observed receipts | pending | pending | pending |
 
 GitHub run: https://github.com/pokekarten/agentic-dev-playbook/actions/runs/51289169653
