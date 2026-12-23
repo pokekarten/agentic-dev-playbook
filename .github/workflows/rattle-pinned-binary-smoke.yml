@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: 2026 contributors
+# SPDX-License-Identifier: Apache-2.0
+name: Rattle pinned compiler isolated smoke
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/rattle-pinned-binary-smoke.yml'
+permissions:
+  contents: read
+concurrency:
+  group: rattle-pinned-binary-smoke-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Obtain exact public compiler bytes (no installer or proof caches)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --proto '=https' --max-time 180 --max-filesize 200000000 -o compiler.tar.zst https://github.com/CS21B043/rattle-bench/releases/download/rattle-3237c1496/rattle-3237c1496-x86_64-linux.tar.zst
+          echo '05c736b843a8db2713e532f3c047bb35ba4d3f7d05e24341dc5c36dc4b74af8d  compiler.tar.zst' | sha256sum -c
+          test "$(tar --zstd -tf compiler.tar.zst | grep -c '/rattle$')" = 1
+          umask 077
+          tar --zstd -xOf compiler.tar.zst rattle-3237c1496-x86_64-linux/rattle > rattle-candidate
+          test "$(stat -c '%s' rattle-candidate)" = 111869920
+          echo 'f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  rattle-candidate' | sha256sum -c
+          file rattle-candidate
+          chmod 700 rattle-candidate
+          # Public ephemeral VM, not the private application or proof environment.
+          timeout 15s ./rattle-candidate --help
+      - name: Pin official sources and compile a generic core arithmetic program
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          git init source
+          git -C source remote add origin https://github.com/anthropics/rattle.git
+          git -C source fetch --depth=1 origin 3237c1496bb7566637d2bacf51c67d8c984d4e56
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = 3237c1496bb7566637d2bacf51c67d8c984d4e56
+          cd source/rattle
+          mkdir -p build smoke
+          install -m 700 "$RUNNER_TEMP/rattle-candidate" build/rattle
+          command -v bazel
+          bazel --version
+          bazel build --jobs=2 --local_ram_resources=10000 --output_groups=code //library/core
+          test -f bazel-bin/library/core/core.rti
+          cat > smoke/main.rt <<'EOF'
+          #![dialect(Rust)]
+          fn main() -> u8 {
+              let mut n = 0u64;
+              let mut s = 0u64;
+              while n < 8 { s += n; n += 1; }
+              if s == 28 { 0 } else { 4 }
+          }
+          EOF
+          timeout 120s build/rattle build --unproved --crate-name app --output "$RUNNER_TEMP/rattle-smoke" --library-crates core core=bazel-bin/library/core/core.rti app=smoke/main.rt,core
+          timeout 10s "$RUNNER_TEMP/rattle-smoke"
+          sha256sum "$RUNNER_TEMP/rattle-smoke"
+          echo RATTLE_PINNED_BINARY_GENERIC_UNPROVED_SMOKE_EXIT_0
+          echo 'Community binary comparison only; source bootstrap independently running. No application proof.'
