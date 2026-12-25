@@ -1,0 +1,35 @@
+name: Public Gemma 270M model diff
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/public-gemma270-audit.yml
+      - scripts/public_gemma270_audit.py
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install public CPU dependencies
+        run: |
+          python3 -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.6.0
+          python3 -m pip install transformers==4.55.4 numpy==2.2.6 safetensors==0.5.3 huggingface_hub==0.34.4
+      - name: Full tensor and behavioral audit
+        run: python3 scripts/public_gemma270_audit.py
+      - name: Upload derived statistics only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gemma270-audit
+          path: gemma-audit-output/report.json
+          retention-days: 7
+          if-no-files-found: warn
