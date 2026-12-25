@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "platform": "linux-x86_64-glibc2.41",
+  "rust": {
+    "version": "1.85.1",
+    "packages": [
+      [
+        "rustc.deb",
+        "https://deb.debian.org/debian/pool/main/r/rustc/rustc_1.85.1+dfsg1-1+deb13u1_amd64.deb",
+        "8dc8db527ef0e4e64c1361281c123c461b768c148d5308f841ef47c7b90b19d4"
+      ],
+      [
+        "libstd-rust-1.85.deb",
+        "https://deb.debian.org/debian/pool/main/r/rustc/libstd-rust-1.85_1.85.1+dfsg1-1+deb13u1_amd64.deb",
+        "880a7ccc84ac9ed5964379ff2f2c2de2763dc87cb2c812963cefb44008306587"
+      ],
+      [
+        "libstd-rust-dev.deb",
+        "https://deb.debian.org/debian/pool/main/r/rustc/libstd-rust-dev_1.85.1+dfsg1-1+deb13u1_amd64.deb",
+        "f10847d21f156e700c16fede486e404d078183197187406b4b512ccc92468adb"
+      ]
+    ]
+  },
+  "r": {
+    "version": "4.6.1",
+    "packages": [
+      [
+        "r.deb",
+        "https://snapshot.debian.org/archive/debian/20261026T220000Z/pool/main/r/r-base/r-base-core_4.6.1-9_amd64.deb",
+        "6cf15c9c6ec062c06ef7fa94fd9e0c08582b3a2f863d89046983018ba35c2919"
+      ],
+      [
+        "icu.deb",
+        "https://snapshot.debian.org/archive/debian/20261026T220000Z/pool/main/i/icu/libicu78_78.3-2_amd64.deb",
+        "dc918ea6cbe7bb6feea43aac3920a86a29dcc5faf4c56d8f0948408f9076d866"
+      ],
+      [
+        "pcre.deb",
+        "https://snapshot.debian.org/archive/debian/20261026T220000Z/pool/main/p/pcre2/libpcre2-8-0_10.48-3.1_amd64.deb",
+        "4f717024358d04c0b9ad7583f470fc639b1c4fd92d34b5ec4355c307cd5b37de"
+      ]
+    ]
+  },
+  "python": {
+    "minimum_version": "3.11",
+    "target": "3.12"
+  }
+}
