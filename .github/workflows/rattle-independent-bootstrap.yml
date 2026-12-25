@@ -1,0 +1,73 @@
+# SPDX-FileCopyrightText: 2026 contributors
+# SPDX-License-Identifier: Apache-2.0
+name: Rattle independent upstream bootstrap
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/rattle-independent-bootstrap.yml'
+permissions:
+  contents: read
+concurrency:
+  group: rattle-independent-bootstrap-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  upstream-bootstrap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 345
+    steps:
+      - name: Resource budget and tools (ephemeral public runner)
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -qw avx2 /proc/cpuinfo
+          free -h
+          df -h /mnt "$RUNNER_TEMP"
+          # Separate temporary disk: no destructive cleanup, paid runner or cache.
+          available=$(df -PB1 /mnt | awk 'NR==2 {print $4}')
+          if [ "$available" -lt 51539607552 ]; then
+            echo "BLOCKED: /mnt has less than 48 GiB free; cannot reserve swap plus build space safely."
+            exit 2
+          fi
+          sudo mkdir -p /mnt/rattle-work
+          sudo chown "$USER" /mnt/rattle-work
+          sudo fallocate -l 24G /mnt/rattle-work/swap
+          sudo chmod 600 /mnt/rattle-work/swap
+          sudo mkswap /mnt/rattle-work/swap >/dev/null
+          sudo swapon /mnt/rattle-work/swap
+          free -h
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential musl-tools git
+      - name: Fetch exact official source and toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init /mnt/rattle-work/source
+          git -C /mnt/rattle-work/source remote add origin https://github.com/anthropics/rattle.git
+          git -C /mnt/rattle-work/source fetch --depth=1 origin 3237c1496bb7566637d2bacf51c67d8c984d4e56
+          git -C /mnt/rattle-work/source checkout --detach FETCH_HEAD
+          test "$(git -C /mnt/rattle-work/source rev-parse HEAD)" = 3237c1496bb7566637d2bacf51c67d8c984d4e56
+          cd /mnt/rattle-work/source/antt
+          rustup target add x86_64-unknown-linux-musl
+          rustc --version
+      - name: Official unmodified bootstrap and reproducibility check
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /mnt/rattle-work/source/rattle
+          export JOBS=2
+          timeout --kill-after=2m 315m ./bootstrap.sh
+          test -x build/rattle
+          test "$(sha256sum build/rattle | cut -d ' ' -f1)" = f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0
+          file build/rattle
+          sha256sum build/rattle
+          timeout 15s build/rattle --help
+          echo RATTLE_OFFICIAL_SOURCE_BOOTSTRAP_HASH_MATCH
+          echo 'Generic reproducibility experiment only; not proof of a private model.'
+      - name: Resource diagnostics and swap cleanup
+        if: always()
+        shell: bash
+        run: |
+          free -h
+          df -h /mnt
+          if [ -f /mnt/rattle-work/swap ]; then sudo swapoff /mnt/rattle-work/swap || true; fi
