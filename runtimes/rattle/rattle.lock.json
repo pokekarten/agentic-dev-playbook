@@ -9,5 +9,5 @@
   "compiler_sha256": "f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0",
   "compiler_size": 111869920,
   "generic_elf_sha256": "58cecbada538c933bd119ac4c25adfcb483f854a11f60c986d4228d97574cc55",
-  "trust": "community binary pinned; official source rebuild pending; unproved runtime smoke only"
+  "trust": "community binary pinned; independent official source rebuild matched SHA-256 (public run 51286005443); unproved runtime smoke only"
 }
